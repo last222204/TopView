@@ -282,8 +282,8 @@ const STR={
   'fx.guard':{ko:'막힘'},
   'fx.guardBreak':{ko:'가드 브레이크!'},
   'enemy.guardBot':{ko:'경비 로봇'},
-  'tut.s5':{ko:'아! 저기 커피숍에 자리 먼저 잡아 줄래?'},
-  'tut.s6':{ko:'잠깐 화장실만 들렀다가 다시 올게'},
+  'tut.s5':{ko:'아! 커피숍 자리 좀 맡아줄래?'},
+  'tut.s6':{ko:'화장실 잠깐 갔다 올게!'},
   'tut.s7':{ko:'얘기 해줄 게 엄청... 엄청 많아!'},
   'title.opt':{ko:'환경설정'},
   'title.quit':{ko:'종료'},
@@ -3885,8 +3885,6 @@ const MEET=[
   {say:'tut.s2b', face:'smile'},
   {say:'tut.s3', face:'shy', emo:'calm'},
   {choice:['tut.c1','tut.c2']},
-  {say:'tut.s4', face:'soft', emo:'calm'},
-  {say:'tut.s4b', face:'soft', emo:'calm'},
   {say:'tut.s5', face:'dot', hop:true, cam:'cafe', point:-1},
   {say:'tut.s6', face:'smile'},
   {say:'tut.s7', face:'smile', hop:true},
@@ -4132,12 +4130,12 @@ function tutMark(x,y,k,ang){                         // 바닥 표시 — 고리
   ctx.save(); ctx.translate(x,y); ctx.lineCap='round'; ctx.lineJoin='round';
   const ring=()=>{ ctx.beginPath(); ctx.ellipse(0,0,24+k*5,11+k*2.5,0,0,TAU); ctx.stroke(); };
   ctx.strokeStyle='rgba(10,14,20,0.45)'; ctx.lineWidth=5; ring();
-  ctx.strokeStyle='rgba(168,222,245,'+(0.6+0.35*k).toFixed(2)+')'; ctx.lineWidth=2.5; ring();
+  ctx.strokeStyle='rgba(148,213,242,'+(0.6+0.35*k).toFixed(2)+')'; ctx.lineWidth=2.5; ring();
   ctx.rotate(ang);
   for(let i=0;i<3;i++){ const o=14+i*11+k*5, a=Math.max(0,Math.sin(S.t*5-i*0.9));   // 앞쪽으로 흘러가듯 차례로 밝아진다
     const ch=()=>{ ctx.beginPath(); ctx.moveTo(o-6,-7); ctx.lineTo(o+1,0); ctx.lineTo(o-6,7); ctx.stroke(); };
     ctx.strokeStyle='rgba(10,14,20,0.45)'; ctx.lineWidth=6.5; ch();
-    ctx.strokeStyle='rgba(168,222,245,'+(0.5+0.5*a).toFixed(2)+')'; ctx.lineWidth=3.5; ch(); }
+    ctx.strokeStyle='rgba(148,213,242,'+(0.5+0.5*a).toFixed(2)+')'; ctx.lineWidth=3.5; ch(); }
   ctx.restore();
 }
 const PADLBL={SPACE:'B',F:'A',Q:'Y'};                // 키 안내를 패드 버튼으로 (엑스박스 배치)
@@ -5173,7 +5171,7 @@ function tutRibbonCut(dt){                            // 리본을 응시 → �
   p.lookX=lerp(p.lookX||0,want,Math.min(1,dt*1.5));
   if(r>=11.0&&r<11.6){ const dx=R.x-p.x, dy=R.y+16-p.y, L=Math.hypot(dx,dy); if(L>3){ const sp=Math.min(L,110*dt); p.x+=dx/L*sp; p.y+=dy/L*sp; p.bob+=dt*10; } }   // 천천히 리본 앞으로
   if(at(11.7)) p.pick=0.5;                            // 몸을 숙여 줍는다
-  if(at(11.95)){ u.ribbonTaken=true; S.bag.push('ribbon'); sfx.gotItem(); u.fly={t:0,x:R.x,y:R.y}; u.toast={t:0,key:'tut.gotRibbon'}; }
+  if(at(11.95)){ u.ribbonTaken=true; S.bag.push('ribbon'); sfx.gotItem(); u.fly={t:0,x:R.x,y:R.y}; }   // 글자 없이 — 가방으로 날아가는 리본만
   if(r>=13.0){ u.stage='stairs'; u.t=0; u.camDirect=null; u.rc0=null; music.want=1; }
 }
 function tutStairs(){ const u=S.tut; u.stage='end'; u.t=0; sfx.step(); setTimeout(()=>sfx.step(),260); setTimeout(()=>sfx.step(),520); }
@@ -5249,12 +5247,13 @@ function drawTutUI(){                              // 말·키 안내는 어둠(
     if(g&&!TUT_LOCK[u.stage]&&!u.tr){
       if(!g.obj) tutMark(g.x,g.y,0.5+0.5*Math.sin(S.t*3.2),g.ang===null?-Math.PI/2:g.ang);    // 문 · 길 — 바닥 꺾쇠
       const d=Math.hypot(g.x-p.x,g.y-p.y);            // 주인공 둘레 나침반 — 목표가 멀면 발밑에서 그쪽을 가리킨다
-      u.compA=lerp(u.compA||0,d>200&&!u.combat?1:0,0.08);
+      const hintOn=u.stage==='move'&&(u.moved<90||!u.dashed||u.dashT<0.5);   // 머리 위 이동·대쉬 안내가 떠 있는 동안은 나침반을 감춘다 (겹치지 않게)
+      u.compA=lerp(u.compA||0,d>200&&!u.combat&&!hintOn?1:0,0.08);
       if(u.compA>0.02){ const a=Math.atan2(g.y-p.y,g.x-p.x), k=0.5+0.5*Math.sin(S.t*5), r=34+k*5;
         ctx.save(); ctx.globalAlpha=u.compA; ctx.translate(p.x+Math.cos(a)*r,p.y+4+Math.sin(a)*r*0.8); ctx.rotate(a);
         ctx.lineJoin='round'; ctx.lineCap='round';
         ctx.strokeStyle='rgba(10,14,20,0.55)'; ctx.lineWidth=7; ctx.beginPath(); ctx.moveTo(-5,-8); ctx.lineTo(5,0); ctx.lineTo(-5,8); ctx.stroke();
-        ctx.strokeStyle='#a8def5'; ctx.lineWidth=3.5; ctx.beginPath(); ctx.moveTo(-5,-8); ctx.lineTo(5,0); ctx.lineTo(-5,8); ctx.stroke();
+        ctx.strokeStyle='#94d5f2'; ctx.lineWidth=3.5; ctx.beginPath(); ctx.moveTo(-5,-8); ctx.lineTo(5,0); ctx.lineTo(-5,8); ctx.stroke();
         ctx.restore(); } } }
   if(u.stage==='mini'&&!u.guardBroke){                // 강공격 안내 — 약 · 약 · 약 · 강 (강은 금색), 가드를 처음 부술 때까지
     const ax=p.x, ay=p.y-p.s*0.5-20, cells=['L','L','L','H'];
@@ -5273,7 +5272,7 @@ function drawTutUI(){                              // 말·키 안내는 어둠(
   else if(u.dodgeHint) tutLabel(p.x,p.y-p.s*0.5-24,t('tut.dodgeM'));
   ctx.restore();
 }
-const GUIDE_RGB='112,170,202';                     // 길 안내 색 — 차분한 하늘색 (커서 · 화면 밖 화살표)
+const GUIDE_RGB='100,168,208';                     // 길 안내 색 — 차분한 하늘색 (커서 · 화면 밖 화살표)
 function cursorY(g){                                // 대상 머리 위 높이
   const u=S.tut;
   if(u.area==='lobby'&&u.stage==='move') return g.y-u.sis.s*0.5-22;
@@ -5307,11 +5306,11 @@ function drawTut2Screen(){                           // 화면 위 — 어두워
       const a=Math.atan2(sy-H/2,sx-W/2), k=0.5+0.5*Math.sin(S.t*4), push=Math.max(0,Math.sin(S.t*6))*5;
       const cx=clamp(sx,52,W-52), cy=clamp(sy,96,H-56);          // 위쪽은 체력 카드 · 버튼을 피해서
       ctx.save(); ctx.translate(cx,cy);
-      const ring=(S.t*0.9)%1; ctx.strokeStyle='rgba(168,222,245,'+(0.55*(1-ring)).toFixed(3)+')'; ctx.lineWidth=2.5; ctx.beginPath(); ctx.arc(0,0,22+ring*18,0,TAU); ctx.stroke();
+      const ring=(S.t*0.9)%1; ctx.strokeStyle='rgba(148,213,242,'+(0.55*(1-ring)).toFixed(3)+')'; ctx.lineWidth=2.5; ctx.beginPath(); ctx.arc(0,0,22+ring*18,0,TAU); ctx.stroke();
       ctx.fillStyle='rgba(10,14,20,0.62)'; ctx.beginPath(); ctx.arc(0,0,23,0,TAU); ctx.fill();
       ctx.strokeStyle='rgba(255,255,255,0.85)'; ctx.lineWidth=2; ctx.stroke();
       ctx.rotate(a); ctx.translate(push,0);
-      ctx.lineJoin='round'; ctx.fillStyle='#a8def5'; ctx.strokeStyle='#ffffff'; ctx.lineWidth=2.5;
+      ctx.lineJoin='round'; ctx.fillStyle='#94d5f2'; ctx.strokeStyle='#ffffff'; ctx.lineWidth=2.5;
       ctx.beginPath(); ctx.moveTo(14,0); ctx.lineTo(-8,-12); ctx.lineTo(-3,0); ctx.lineTo(-8,12); ctx.closePath(); ctx.stroke(); ctx.fill();
       ctx.restore();
     }
