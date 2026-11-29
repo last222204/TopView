@@ -4128,14 +4128,16 @@ function stExitSign(c,x,y,w,h){                     // 비상구 — 초록 바�
   c.beginPath(); c.moveTo(mx-3,my-1); c.lineTo(mx+1,my-2.5); c.lineTo(mx+4,my); c.stroke();
   c.beginPath(); c.moveTo(x+w-16,my); c.lineTo(x+w-5,my); c.moveTo(x+w-9,my-3.5); c.lineTo(x+w-5,my); c.lineTo(x+w-9,my+3.5); c.stroke();
 }
-function tutMark(x,y,k,ang){                         // 바닥 표시 — 옅은 고리 + 갈 방향 꺾쇠
-  ctx.save(); ctx.translate(x,y);
-  ctx.strokeStyle='rgba('+CYAN_RGB+','+(0.25+0.3*k).toFixed(2)+')'; ctx.lineWidth=2;
-  ctx.beginPath(); ctx.ellipse(0,0,20+k*4,9+k*2,0,0,TAU); ctx.stroke();
-  ctx.rotate(ang); ctx.lineWidth=3; ctx.lineCap='round'; ctx.lineJoin='round';
-  for(let i=0;i<2;i++){ const o=12+i*10+k*4;
-    ctx.strokeStyle='rgba('+CYAN_RGB+','+(0.55-i*0.2).toFixed(2)+')';
-    ctx.beginPath(); ctx.moveTo(o-5,-6); ctx.lineTo(o+1,0); ctx.lineTo(o-5,6); ctx.stroke(); }
+function tutMark(x,y,k,ang){                         // 바닥 표시 — 고리 + 갈 방향 꺾쇠 셋 (어두운 테두리로 어떤 바닥에서도 또렷하게)
+  ctx.save(); ctx.translate(x,y); ctx.lineCap='round'; ctx.lineJoin='round';
+  const ring=()=>{ ctx.beginPath(); ctx.ellipse(0,0,24+k*5,11+k*2.5,0,0,TAU); ctx.stroke(); };
+  ctx.strokeStyle='rgba(10,14,20,0.45)'; ctx.lineWidth=5; ring();
+  ctx.strokeStyle='rgba(168,222,245,'+(0.6+0.35*k).toFixed(2)+')'; ctx.lineWidth=2.5; ring();
+  ctx.rotate(ang);
+  for(let i=0;i<3;i++){ const o=14+i*11+k*5, a=Math.max(0,Math.sin(S.t*5-i*0.9));   // 앞쪽으로 흘러가듯 차례로 밝아진다
+    const ch=()=>{ ctx.beginPath(); ctx.moveTo(o-6,-7); ctx.lineTo(o+1,0); ctx.lineTo(o-6,7); ctx.stroke(); };
+    ctx.strokeStyle='rgba(10,14,20,0.45)'; ctx.lineWidth=6.5; ch();
+    ctx.strokeStyle='rgba(168,222,245,'+(0.5+0.5*a).toFixed(2)+')'; ctx.lineWidth=3.5; ch(); }
   ctx.restore();
 }
 const PADLBL={SPACE:'B',F:'A',Q:'Y'};                // 키 안내를 패드 버튼으로 (엑스박스 배치)
@@ -4897,7 +4899,7 @@ function tutStory(dt){
   u.spawnQ=u.spawnQ.filter(q=>!q.done);
   // 전투 — 본편과 같은 규칙으로 돌린다 (1층은 근접만)
   if(u.combat&&!u.tr){
-    updateCombat(dt); updateEnemies(dt); separateEnemies(); updateBolts(dt); updateShocks(dt); updateHazards(dt); updateDebris(dt);
+    updateCombat(dt); updateEnemies(dt); separateEnemies(); updateBolts(dt); updateShocks(dt); updateStorms(dt); updateHazards(dt); updateDebris(dt);
     compact(S.enemies,e=>!e.dead);
     if(!S.enemies.length&&!u.spawnQ.length){
       if(u.wave2){ tutQueue(u.wave2); u.wave2=null; }
@@ -4911,7 +4913,8 @@ function tutStory(dt){
     for(const c of S.claws) c.t+=dt; compact(S.claws,c=>c.t<c.dur);
     for(const q of S.slashes) q.t+=dt; S.slashes=S.slashes.filter(q=>q.t<(q.big?0.2:0.13));
     for(const q of S.arcs) q.t+=dt; compact(S.arcs,q=>q.t<q.dur);
-    if(S.swing){ S.swing.t+=dt; if(S.swing.t>S.swing.dur+0.09) S.swing=null; } }
+    if(S.swing){ S.swing.t+=dt; if(S.swing.t>S.swing.dur+0.09) S.swing=null; }
+    updateShocks(dt); updateStorms(dt); }            // 강공격 충격파 · 회오리 — 마지막 적이 쓰러진 뒤에도 끝까지 퍼지고 사라지게
   if(u.staffOpen>0&&u.area==='cafe') u.staffOpen=Math.max(u.stage==='exit1'?1:0,u.staffOpen-dt*0.2);
   // 컷신
   if(u.stage==='sit'||u.stage==='riot') tutRiot(dt*(u.ts||1));          // 학살 장면은 슬로우모션
@@ -5225,8 +5228,6 @@ function drawTut2Under(){                            // 방바닥 위 · 인물 
       ctx.fillStyle='rgba(226,56,44,0.32)'; ctx.beginPath(); ctx.moveTo(0,0); ctx.arc(0,0,118*A.tel,-0.45,0.45); ctx.closePath(); ctx.fill();
       ctx.strokeStyle='rgba(226,56,44,0.7)'; ctx.lineWidth=1.6; ctx.beginPath(); ctx.moveTo(0,0); ctx.arc(0,0,118,-0.45,0.45); ctx.closePath(); ctx.stroke(); ctx.restore(); }
     drawRobot(A); }
-  const g=tutGoal();
-  if(g&&!g.obj&&!TUT_LOCK[u.stage]) tutMark(g.x,g.y,0.5+0.5*Math.sin(S.t*3.2),g.ang===null?-Math.PI/2:g.ang,g.ang===null);   // 문 · 길 — 바닥 꺾쇠
 }
 function drawTut2Over(){
   const u=S.tut, p=S.player;
@@ -5244,6 +5245,17 @@ function drawTut2Over(){
 function drawTutUI(){                              // 말·키 안내는 어둠(빛 지도) 위에 — 늘 또렷하게
   const u=S.tut, p=S.player, zz=1+S.camZ+S.camP;
   ctx.save(); ctx.translate(S.focus.x,S.focus.y); ctx.scale(zz,zz); ctx.translate(-S.focus.x,-S.focus.y);
+  { const g=tutGoal();                               // 길 안내 — 어둠 위에 그려서 폐허에서도 또렷하게
+    if(g&&!TUT_LOCK[u.stage]&&!u.tr){
+      if(!g.obj) tutMark(g.x,g.y,0.5+0.5*Math.sin(S.t*3.2),g.ang===null?-Math.PI/2:g.ang);    // 문 · 길 — 바닥 꺾쇠
+      const d=Math.hypot(g.x-p.x,g.y-p.y);            // 주인공 둘레 나침반 — 목표가 멀면 발밑에서 그쪽을 가리킨다
+      u.compA=lerp(u.compA||0,d>200&&!u.combat?1:0,0.08);
+      if(u.compA>0.02){ const a=Math.atan2(g.y-p.y,g.x-p.x), k=0.5+0.5*Math.sin(S.t*5), r=34+k*5;
+        ctx.save(); ctx.globalAlpha=u.compA; ctx.translate(p.x+Math.cos(a)*r,p.y+4+Math.sin(a)*r*0.8); ctx.rotate(a);
+        ctx.lineJoin='round'; ctx.lineCap='round';
+        ctx.strokeStyle='rgba(10,14,20,0.55)'; ctx.lineWidth=7; ctx.beginPath(); ctx.moveTo(-5,-8); ctx.lineTo(5,0); ctx.lineTo(-5,8); ctx.stroke();
+        ctx.strokeStyle='#a8def5'; ctx.lineWidth=3.5; ctx.beginPath(); ctx.moveTo(-5,-8); ctx.lineTo(5,0); ctx.lineTo(-5,8); ctx.stroke();
+        ctx.restore(); } } }
   if(u.stage==='mini'&&!u.guardBroke){                // 강공격 안내 — 약 · 약 · 약 · 강 (강은 금색), 가드를 처음 부술 때까지
     const ax=p.x, ay=p.y-p.s*0.5-20, cells=['L','L','L','H'];
     cells.forEach((c,i)=>{ const x=ax-33+i*22, hot=i===3; ctx.save(); if(hot){ const g=0.5+0.5*Math.sin(S.t*6); ctx.shadowColor='rgba(255,207,122,'+g+')'; ctx.shadowBlur=10; }
@@ -5261,7 +5273,7 @@ function drawTutUI(){                              // 말·키 안내는 어둠(
   else if(u.dodgeHint) tutLabel(p.x,p.y-p.s*0.5-24,t('tut.dodgeM'));
   ctx.restore();
 }
-const GUIDE_RGB='124,168,190';                     // 길 안내 색 — 차분한 하늘색 (커서 · 화면 밖 화살표)
+const GUIDE_RGB='112,170,202';                     // 길 안내 색 — 차분한 하늘색 (커서 · 화면 밖 화살표)
 function cursorY(g){                                // 대상 머리 위 높이
   const u=S.tut;
   if(u.area==='lobby'&&u.stage==='move') return g.y-u.sis.s*0.5-22;
@@ -5290,12 +5302,17 @@ function drawTut2Screen(){                           // 화면 위 — 어두워
   if(u.dark>0.005){ ctx.fillStyle='rgba(12,16,24,'+u.dark.toFixed(3)+')'; ctx.fillRect(0,0,W,H); }   // 컷신 깜빡임
   const g=tutGoal();
   if(g&&!TUT_LOCK[u.stage]){
-    const zz=1+S.camZ+S.camP, sx=S.focus.x+(g.x-S.focus.x)*zz, sy=S.focus.y+(g.y-S.focus.y)*zz, m=34;
-    if(sx<m||sx>W-m||sy<m||sy>H-m){
-      const cx=clamp(sx,m,W-m), cy=clamp(sy,m,H-m), a=Math.atan2(sy-H/2,sx-W/2), k=0.5+0.5*Math.sin(S.t*4);
-      ctx.save(); ctx.translate(cx,cy); ctx.rotate(a);
-      ctx.fillStyle='rgba('+GUIDE_RGB+','+(0.6+0.3*k).toFixed(2)+')'; ctx.strokeStyle='rgba(255,255,255,0.9)'; ctx.lineWidth=2; ctx.lineJoin='round';
-      ctx.beginPath(); ctx.moveTo(12+k*3,0); ctx.lineTo(-8,-11); ctx.lineTo(-3,0); ctx.lineTo(-8,11); ctx.closePath(); ctx.stroke(); ctx.fill();
+    const zz=1+S.camZ+S.camP, sx=S.focus.x+(g.x-S.focus.x)*zz, sy=S.focus.y+(g.y-S.focus.y)*zz, m=40;
+    if(sx<m||sx>W-m||sy<m||sy>H-m){                  // 화면 밖 목표 — 크고 또렷하게: 어두운 받침 + 밝은 화살 + 퍼지는 고리 + 그쪽으로 콕콕
+      const a=Math.atan2(sy-H/2,sx-W/2), k=0.5+0.5*Math.sin(S.t*4), push=Math.max(0,Math.sin(S.t*6))*5;
+      const cx=clamp(sx,52,W-52), cy=clamp(sy,96,H-56);          // 위쪽은 체력 카드 · 버튼을 피해서
+      ctx.save(); ctx.translate(cx,cy);
+      const ring=(S.t*0.9)%1; ctx.strokeStyle='rgba(168,222,245,'+(0.55*(1-ring)).toFixed(3)+')'; ctx.lineWidth=2.5; ctx.beginPath(); ctx.arc(0,0,22+ring*18,0,TAU); ctx.stroke();
+      ctx.fillStyle='rgba(10,14,20,0.62)'; ctx.beginPath(); ctx.arc(0,0,23,0,TAU); ctx.fill();
+      ctx.strokeStyle='rgba(255,255,255,0.85)'; ctx.lineWidth=2; ctx.stroke();
+      ctx.rotate(a); ctx.translate(push,0);
+      ctx.lineJoin='round'; ctx.fillStyle='#a8def5'; ctx.strokeStyle='#ffffff'; ctx.lineWidth=2.5;
+      ctx.beginPath(); ctx.moveTo(14,0); ctx.lineTo(-8,-12); ctx.lineTo(-3,0); ctx.lineTo(-8,12); ctx.closePath(); ctx.stroke(); ctx.fill();
       ctx.restore();
     }
   }
