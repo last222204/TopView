@@ -5338,6 +5338,7 @@ function drawCursor(x,y,a){                          // 일방향 목표 표시 
 function drawTut2Screen(){                           // 화면 위 — 어두워진 조명 · 방 옮길 때 페이드 · 목표 화살표
   const u=S.tut;
   drawRuinLight();                                   // 폐허: 빛은 불에서만
+  gfxScreen();                                       // 빛 번짐 · 방마다 색 · 공격 범위 다시 얹기
   if(u.dmgV>0.01){ const g=ctx.createRadialGradient(W/2,H/2,H*0.32,W/2,H/2,H*0.95);   // 맞은 뒤 — 화면 가장자리가 붉게 욱신거린다
     const a=u.dmgV*(0.75+0.25*Math.sin(S.t*9)); g.addColorStop(0,'rgba(120,10,10,0)'); g.addColorStop(1,'rgba(120,10,10,'+(0.55*a).toFixed(3)+')'); ctx.fillStyle=g; ctx.fillRect(0,0,W,H); }
   if(u.dark>0.005){ ctx.fillStyle='rgba(12,16,24,'+u.dark.toFixed(3)+')'; ctx.fillRect(0,0,W,H); }   // 컷신 깜빡임
@@ -5724,6 +5725,74 @@ function drawStoreUnder(){
   if(!u.exitOpen){ const j=u.exHit||0, L=STORE_EXIT.filter((q,i)=>!(u.exStage>=1&&i===3)&&!(u.exStage>=2&&i===1));   // 한 대마다 조각이 떨어져 나간다
     ctx.save(); ctx.translate(j*(Math.random()-0.5)*4,j*(Math.random()-0.5)*3); drawPileList(ctx,L,99); ctx.restore(); }
   else{ ctx.fillStyle='#7a756f'; for(const [x,y,s,a] of [[BX0+36,96,7,0.3],[BX0+58,150,9,1.1],[BX0+30,170,6,2],[BX0+70,118,5,0.7]]){ ctx.save(); ctx.translate(x,y); ctx.rotate(a); ctx.fillRect(-s,-s*0.6,s*2,s*1.2); ctx.restore(); } }   // 부서진 부스러기
+}
+/* ===== 그래픽 1차 — A 불빛 그림자 · B 빛 번짐 · C 방마다 색 (테두리 빛은 거슬려서 뺐다) =====
+   원칙: 빨강은 공격 예고 전용 — 색 보정이 끝난 뒤 공격 범위를 한 번 더 얹어 늘 또렷하게.
+         효과는 배경 쪽에 강하게, 캐릭터 주변은 약하게 (물량 웨이브에서도 적이 잘 보이게) */
+function gfxOn(){ return !!(S.tut&&!S.noGfx); }
+function gfxBodies(){                                 // 빛을 받는 몸 — 주인공 · 로봇 · (반란 중) 커피숍 로봇
+  const u=S.tut, L=[];
+  const p=S.player; if(!p.dead) L.push({x:p.x,y:p.y,s:p.s});
+  for(const e of S.enemies) if(!e.dead&&!(e.spawn>0)) L.push({x:e.x,y:e.y,s:e.s});
+  if(u.area==='cafe'&&!u.botsGone&&u.bots) for(const k in u.bots){ const b=u.bots[k]; L.push({x:b.x,y:b.y,s:b.s}); }
+  return L;
+}
+function gfxNear(x,y,F,max){                          // 가까운 불 몇 개 — [불, 거리, 세기 0~1]
+  const out=[];
+  for(const f of F){ const R=330*f[2], d=Math.hypot(f[0]-x,f[1]-y); if(d<R) out.push([f,d,1-d/R]); }
+  out.sort((a,b)=>b[2]-a[2]); return out.slice(0,max);
+}
+/* A-1 그림자 — 불 반대쪽으로 길게 (가까울수록 진하고 짧게, 멀수록 옅고 길게) */
+function gfxShadows(){
+  if(!gfxOn()) return; const F=ruinFires(); if(!F.length) return;
+  ctx.save();
+  for(const b of gfxBodies()){
+    for(const [f,d,k] of gfxNear(b.x,b.y,F,2)){
+      const a=Math.atan2(b.y-(f[1]-10),b.x-f[0]), len=b.s*(0.7+1.3*(1-k)), w=b.s*0.42;
+      ctx.globalAlpha=0.32*Math.min(1,k*1.6);
+      ctx.fillStyle='#0b0907';
+      ctx.save(); ctx.translate(b.x+Math.cos(a)*len*0.5,b.y+b.s*0.35+Math.sin(a)*len*0.5); ctx.rotate(a);
+      ctx.beginPath(); ctx.ellipse(0,0,len*0.62,w,0,0,TAU); ctx.fill(); ctx.restore();
+    }
+  }
+  ctx.restore();
+}
+/* B 빛 번짐 + C 방마다 색 + 공격 범위 다시 얹기 — 화면 위 (빛 지도 다음) */
+const GRADE={                                         // [부드러운 빛 색, 세기, 가장자리 어둠]
+  lobby:{tint:'#355a92',a:0.40,vig:0.42},              // 차가운 푸른 그림자 — 불빛만 따뜻하게
+  cafe:{tint:'#8a5534',a:0.22,vig:0.40},               // 그을린 갈색
+  store:{tint:'#46705a',a:0.36,vig:0.46},              // 형광등이 나간 초록빛 회색
+  wc:{tint:'#3f6a74',a:0.26,vig:0.5},
+  calm:{tint:'#ffcf8a',a:0.16,vig:0.14}                // 반란 전 — 따뜻한 오후
+};
+function gfxScreen(){
+  if(!gfxOn()) return; const u=S.tut, M=S.camM; if(!M) return;
+  const zz=M.zz, sx=x=>M.fcx+(x-M.fcx+M.sx)*zz, sy=y=>M.fcy+(y-M.fcy+M.sy)*zz;
+  // B — 빛 번짐 (더하기): 불 · 총구 · 강공격 · 폭발
+  ctx.save(); ctx.globalCompositeOperation='lighter';
+  const G=sprite('glowF','rgba(255,150,70,0.55)','rgba(255,110,40,0)'), GW=sprite('glowW','rgba(255,240,200,0.8)','rgba(255,220,150,0)');
+  const fl=0.9+0.1*Math.sin(S.t*11)*Math.sin(S.t*6.1);
+  for(const f of ruinFires()){ const x=sx(f[0]), y=sy(f[1]-14), r=70*f[2]*zz*fl; if(x>-r&&x<W+r&&y>-r&&y<H+r){ ctx.globalAlpha=0.55; ctx.drawImage(G,x-r,y-r,r*2,r*2); ctx.globalAlpha=0.25; ctx.drawImage(G,x-r*2.2,y-r*2.2,r*4.4,r*4.4); } }
+  const p=S.player;
+  if(p.muzzle>0){ const a=p.counterT>0?p.counterAng:p.gunAng, x=sx(p.x+Math.cos(a)*p.s*1.1), y=sy(p.y+Math.sin(a)*p.s*1.1), r=46*zz*Math.min(1,p.muzzle*14);   // 총구 불꽃 — 주변이 순간 밝아진다
+    ctx.globalAlpha=0.9; ctx.drawImage(GW,x-r,y-r,r*2,r*2); ctx.globalAlpha=0.35; ctx.drawImage(G,x-r*3,y-r*3,r*6,r*6); }
+  if(S.swing&&S.swing.heavy){ const k=Math.max(0,1-S.swing.t/(S.swing.dur+0.05)), x=sx(p.x+Math.cos(S.swing.ang)*30), y=sy(p.y+Math.sin(S.swing.ang)*30), r=70*zz;   // 강공격 금빛
+    ctx.globalAlpha=0.45*k; ctx.drawImage(sprite('glowG','rgba(255,205,110,0.7)','rgba(255,180,80,0)'),x-r,y-r,r*2,r*2); }
+  for(const pt of S.parts) if(pt.k==='fire'){ const k=1-pt.t/pt.life; if(k<=0.3) continue; const x=sx(pt.x), y=sy(pt.y), r=(pt.s||6)*3*zz;   // 폭발 불꽃
+    ctx.globalAlpha=0.18*k; ctx.drawImage(G,x-r,y-r,r*2,r*2); }
+  ctx.restore();
+  // C — 방마다 색 (부드러운 빛 섞기) + 가장자리 어둠
+  const g=GRADE[u.riot?u.area:'calm']||GRADE.calm;
+  ctx.save(); ctx.globalCompositeOperation='soft-light'; ctx.globalAlpha=g.a; ctx.fillStyle=g.tint; ctx.fillRect(0,0,W,H); ctx.restore();
+  if(!GRADE._vig){ const c=document.createElement('canvas'); c.width=256; c.height=144; const q=c.getContext('2d'), vg=q.createRadialGradient(128,72,40,128,72,150);
+    vg.addColorStop(0,'rgba(4,5,8,0)'); vg.addColorStop(0.6,'rgba(4,5,8,0.25)'); vg.addColorStop(1,'rgba(4,5,8,1)'); q.fillStyle=vg; q.fillRect(0,0,256,144); GRADE._vig=c; }
+  ctx.save(); ctx.globalAlpha=g.vig; ctx.drawImage(GRADE._vig,0,0,W,H); ctx.restore();
+  // 공격 범위 — 모든 효과 위에 한 번 더 (빨강은 늘 또렷하게)
+  if(S.enemies.some(e=>e.state==='wind')){
+    ctx.save(); ctx.translate(M.fcx,M.fcy); ctx.scale(zz,zz); ctx.translate(-M.fcx+M.sx,-M.fcy+M.sy); ctx.globalAlpha=0.55;
+    for(const e of S.enemies) if(e.state==='wind') drawTelegraph(e);
+    ctx.restore();
+  }
 }
 
 /* ===== 메인 화면 ===== */
@@ -6538,6 +6607,7 @@ function render(){
   const sx=(Math.random()-0.5)*2*shk, sy=(Math.random()-0.5)*2*shk;
   const fcx=S.focus.x, fcy=S.focus.y, zz=1+S.camZ+S.camP;
   ctx.translate(fcx,fcy); ctx.scale(zz,zz); ctx.translate(-fcx+sx,-fcy+sy);
+  S.camM={fcx,fcy,zz,sx,sy};                       // 화면 위 효과가 세계 좌표를 따라가도록
 
   if(S.tut){ const F=tutFloor(), V=viewRect(fcx,fcy,zz,sx,sy); floorPart(F.cv,F.h,V); if(F.cv2&&F.a>0){ ctx.globalAlpha=F.a; floorPart(F.cv2,F.h,V); ctx.globalAlpha=1; } } else ctx.drawImage(dec,0,0,W,H);                   // 방과 바닥 자국이 합쳐진 한 장
   drawBooms();
@@ -6548,6 +6618,7 @@ function render(){
   drawAreaFx();
   drawDrops();
   drawDebris();
+  if(S.tut) gfxShadows();                          // 불 반대쪽으로 늘어지는 그림자
   const order=S.enemies.slice().sort((a,b)=>a.y-b.y);
   const p=S.player;
   let pDrawn=false;
@@ -6587,7 +6658,7 @@ function render(){
   }
 
   if(S.cut||window.CUTONLY){ if(S.cut) drawCutScreen(); }
-  else if(S.tut){ const amb=S.tut.stage==='miniIntro'&&S.player.hp<S.player.hpMax, hud=S.tut.combat||amb||(S.equip.melee&&S.tut.lb<0.05); if(hud&&!amb) drawHUD(); drawTutScreen(); if(amb) drawHUD(); if(OPT.fps&&!hud) drawDevFps(H-14); if(MOBILE) drawTouchUI(); }   // 매복 컷신: 깎인 체력이 레터박스 위로 보이게
+  else if(S.tut){ const amb=S.tut.stage==='miniIntro'&&S.player.hp<S.player.hpMax, hud=S.tut.combat||amb||(S.equip.melee&&S.tut.lb<0.05); drawTutScreen(); if(hud) drawHUD();   /* HUD는 조명·색 보정 위에 — 어둠에 묻히지 않게 */ if(OPT.fps&&!hud) drawDevFps(H-14); if(MOBILE) drawTouchUI(); }   // 매복 컷신: 깎인 체력이 레터박스 위로 보이게
   else if(!titleOn){ drawHUD();
   if(MOBILE&&!S.over&&S.phase==='play') drawTouchUI(); }
   if(S.over) drawOver();
